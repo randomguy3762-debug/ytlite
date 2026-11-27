@@ -1,0 +1,51 @@
+<!doctype html><html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ytlite</title>
+<style>
+body{margin:0;background:#111;color:#eee;font:15px sans-serif}
+nav{display:flex;gap:16px;padding:10px 12px;background:#1b1b1b}
+nav a{color:#8ab4f8}
+form{display:flex;gap:6px;padding:8px 12px}
+input,select,button{font:inherit;padding:8px;background:#222;color:#eee;border:1px solid #444;border-radius:6px}
+#q{flex:1}
+.c{display:flex;gap:10px;padding:8px 12px;border-bottom:1px solid #222}
+.c img{width:140px;height:79px;object-fit:cover;background:#222;flex:none}
+.c b{display:block}.c small{color:#999}
+.s{padding:12px}.s p{margin:14px 0}
+</style></head><body>
+<nav><a href="#" onclick="home();return false">History</a><a href="#" onclick="settings();return false">Settings</a></nav>
+<form id="sf"><input id="q" placeholder="Search YouTube" autocomplete="off"><button>Go</button></form>
+<div id="app"></div>
+<script>
+var cbs={},items=[],app=document.getElementById("app"),textOnly=false;
+window.cb=function(id,j){var f=cbs[id];delete cbs[id];if(f)f(JSON.parse(j))};
+function call(fn,a){return new Promise(function(r){var id=Math.random().toString(36).slice(2);cbs[id]=r;Android[fn](id,a)})}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+function dur(s){if(!s||s<0)return"";var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+":"+("0"+m).slice(-2):m)+":"+("0"+x).slice(-2)}
+function list(arr){
+  items=arr;
+  app.innerHTML=arr.length?arr.map(function(v,i){
+    return'<div class="c" onclick="Android.play(JSON.stringify(items['+i+']))">'+
+      (textOnly||!v.thumb?"":'<img loading="lazy" src="'+esc(v.thumb)+'">')+
+      '<div><b>'+esc(v.title)+'</b><small>'+esc(v.by)+' '+dur(v.dur)+'</small></div></div>'
+  }).join(""):"<p class='s'>Nothing here.</p>";
+}
+function home(){var h=JSON.parse(Android.history());app.innerHTML="";list(h);
+  if(h.length)app.insertAdjacentHTML("beforeend",'<p class="s"><button onclick="Android.clearHistory();home()">Clear history</button></p>')}
+function settings(){
+  var q=Android.get("q","480");
+  app.innerHTML='<div class="s"><p>Max quality: <select id="sq">'+[240,360,480,720,1080].map(function(x){
+    return'<option'+(String(x)===q?" selected":"")+'>'+x+'</option>'}).join("")+'</select></p>'+
+    '<p><label><input type="checkbox" id="st"'+(textOnly?" checked":"")+'> Text only (no thumbnails)</label></p></div>';
+  document.getElementById("sq").onchange=function(){Android.set("q",this.value)};
+  document.getElementById("st").onchange=function(){textOnly=this.checked;Android.set("t",this.checked?"1":"0")};
+}
+document.getElementById("sf").onsubmit=function(e){
+  e.preventDefault();var q=document.getElementById("q").value.trim();if(!q)return;
+  app.innerHTML="<p class='s'>Searching...</p>";
+  call("search",q).then(function(r){if(r.error)app.innerHTML="<p class='s'>Error: "+esc(r.error)+"</p>";else list(r)});
+};
+window.goBack=function(){if(document.getElementById("q").value||app.querySelector(".s")){document.getElementById("q").value="";home();return true}return false};
+textOnly=Android.get("t","0")==="1";
+home();
+</script></body></html>
