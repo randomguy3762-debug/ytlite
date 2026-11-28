@@ -3,36 +3,43 @@
 <title>ytlite</title>
 <style>
 body{margin:0;background:#111;color:#eee;font:15px sans-serif}
-nav{display:flex;gap:16px;padding:10px 12px;background:#1b1b1b}
+nav{display:flex;gap:18px;padding:10px 12px;background:#1b1b1b}
 nav a{color:#8ab4f8}
 form{display:flex;gap:6px;padding:8px 12px}
 input,select,button{font:inherit;padding:8px;background:#222;color:#eee;border:1px solid #444;border-radius:6px}
 #q{flex:1}
+#sg div{padding:10px 14px;border-bottom:1px solid #222;background:#181818}
 .c{display:flex;gap:10px;padding:8px 12px;border-bottom:1px solid #222}
 .c img{width:140px;height:79px;object-fit:cover;background:#222;flex:none}
+.c.sh img{width:90px;height:160px}
 .c b{display:block}.c small{color:#999}
 .s{padding:12px}.s p{margin:14px 0}
 </style></head><body>
-<nav><a href="#" onclick="home();return false">History</a><a href="#" onclick="settings();return false">Settings</a></nav>
+<nav><a href="#" onclick="home();return false">History</a><a href="#" onclick="shorts();return false">Shorts</a><a href="#" onclick="settings();return false">Settings</a></nav>
 <form id="sf"><input id="q" placeholder="Search YouTube" autocomplete="off"><button>Go</button></form>
+<div id="sg"></div>
 <div id="app"></div>
 <script>
-var cbs={},items=[],app=document.getElementById("app"),textOnly=false;
+var cbs={},items=[],mode="v",app=document.getElementById("app"),sg=document.getElementById("sg"),qi=document.getElementById("q"),textOnly=false,sgN=0,tm;
 window.cb=function(id,j){var f=cbs[id];delete cbs[id];if(f)f(JSON.parse(j))};
 function call(fn,a){return new Promise(function(r){var id=Math.random().toString(36).slice(2);cbs[id]=r;Android[fn](id,a)})}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function dur(s){if(!s||s<0)return"";var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+":"+("0"+m).slice(-2):m)+":"+("0"+x).slice(-2)}
-function list(arr){
-  items=arr;
+function open(i){if(mode==="s")Android.playShorts(JSON.stringify(items),i);else Android.play(JSON.stringify(items[i]))}
+function list(arr,m){
+  items=arr;mode=m||"v";
   app.innerHTML=arr.length?arr.map(function(v,i){
-    return'<div class="c" onclick="Android.play(JSON.stringify(items['+i+']))">'+
+    return'<div class="c'+(mode==="s"?" sh":"")+'" onclick="open('+i+')">'+
       (textOnly||!v.thumb?"":'<img loading="lazy" src="'+esc(v.thumb)+'">')+
       '<div><b>'+esc(v.title)+'</b><small>'+esc(v.by)+' '+dur(v.dur)+'</small></div></div>'
   }).join(""):"<p class='s'>Nothing here.</p>";
 }
-function home(){var h=JSON.parse(Android.history());app.innerHTML="";list(h);
+function show(r,m){if(r.error)app.innerHTML="<p class='s'>Error: "+esc(r.error)+"</p>";else list(r,m)}
+function home(){sg.innerHTML="";var h=JSON.parse(Android.history());list(h,"v");
   if(h.length)app.insertAdjacentHTML("beforeend",'<p class="s"><button onclick="Android.clearHistory();home()">Clear history</button></p>')}
+function shorts(){sg.innerHTML="";app.innerHTML="<p class='s'>Loading shorts...</p>";call("shorts",qi.value.trim()).then(function(r){show(r,"s")})}
 function settings(){
+  sg.innerHTML="";
   var q=Android.get("q","480");
   app.innerHTML='<div class="s"><p>Max quality: <select id="sq">'+[240,360,480,720,1080].map(function(x){
     return'<option'+(String(x)===q?" selected":"")+'>'+x+'</option>'}).join("")+'</select></p>'+
@@ -40,12 +47,25 @@ function settings(){
   document.getElementById("sq").onchange=function(){Android.set("q",this.value)};
   document.getElementById("st").onchange=function(){textOnly=this.checked;Android.set("t",this.checked?"1":"0")};
 }
-document.getElementById("sf").onsubmit=function(e){
-  e.preventDefault();var q=document.getElementById("q").value.trim();if(!q)return;
+function doSearch(q){
+  sg.innerHTML="";if(!q)return;qi.value=q;
   app.innerHTML="<p class='s'>Searching...</p>";
-  call("search",q).then(function(r){if(r.error)app.innerHTML="<p class='s'>Error: "+esc(r.error)+"</p>";else list(r)});
+  call("search",q).then(function(r){show(r,"v")});
+}
+document.getElementById("sf").onsubmit=function(e){e.preventDefault();doSearch(qi.value.trim())};
+qi.oninput=function(){
+  clearTimeout(tm);var q=qi.value.trim();
+  if(q.length<2){sg.innerHTML="";return}
+  tm=setTimeout(function(){
+    var n=++sgN;
+    call("suggest",q).then(function(r){
+      if(n!==sgN||!Array.isArray(r))return;
+      sg.innerHTML=r.map(function(s,i){return'<div data-i="'+i+'">'+esc(s)+'</div>'}).join("");
+      Array.prototype.forEach.call(sg.children,function(d,i){d.onclick=function(){doSearch(r[i])}});
+    });
+  },250);
 };
-window.goBack=function(){if(document.getElementById("q").value||app.querySelector(".s")){document.getElementById("q").value="";home();return true}return false};
+window.goBack=function(){if(sg.innerHTML||qi.value||app.querySelector(".s")){sg.innerHTML="";qi.value="";home();return true}return false};
 textOnly=Android.get("t","0")==="1";
 home();
 </script></body></html>

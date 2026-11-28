@@ -13,6 +13,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Thread { try { Ex.init() } catch (_: Exception) { } }.start()  // warm up
         web = WebView(this)
         setContentView(web)
         web.settings.javaScriptEnabled = true
@@ -44,12 +45,7 @@ class MainActivity : Activity() {
             }.start()
         }
 
-        @JavascriptInterface
-        fun search(id: String, q: String) = async(id) { Ex.search(q) }
-
-        @JavascriptInterface
-        fun play(itemJson: String) {
-            val item = JSONObject(itemJson)
+        private fun addHistory(item: JSONObject) {
             val h = JSONArray(sp.getString("hist", "[]"))
             val out = JSONArray().put(item)
             for (i in 0 until h.length()) {
@@ -57,12 +53,44 @@ class MainActivity : Activity() {
                 if (h.getJSONObject(i).optString("url") != item.optString("url")) out.put(h.get(i))
             }
             sp.edit().putString("hist", out.toString()).apply()
-            val q = sp.getString("q", "480")!!.toIntOrNull() ?: 480
+        }
+
+        private fun quality() = sp.getString("q", "480")!!.toIntOrNull() ?: 480
+
+        @JavascriptInterface
+        fun search(id: String, q: String) = async(id) { Ex.search(q) }
+
+        @JavascriptInterface
+        fun shorts(id: String, q: String) = async(id) { Ex.shorts(q) }
+
+        @JavascriptInterface
+        fun suggest(id: String, q: String) = async(id) { Ex.suggest(q) }
+
+        @JavascriptInterface
+        fun play(itemJson: String) {
+            val item = JSONObject(itemJson)
+            addHistory(item)
             runOnUiThread {
                 startActivity(
                     Intent(this@MainActivity, PlayerActivity::class.java)
                         .putExtra("url", item.getString("url"))
-                        .putExtra("q", q)
+                        .putExtra("title", item.optString("title"))
+                        .putExtra("q", quality())
+                )
+            }
+        }
+
+        @JavascriptInterface
+        fun playShorts(listJson: String, index: Int) {
+            val arr = JSONArray(listJson)
+            if (index in 0 until arr.length()) addHistory(arr.getJSONObject(index))
+            runOnUiThread {
+                startActivity(
+                    Intent(this@MainActivity, PlayerActivity::class.java)
+                        .putExtra("shorts", true)
+                        .putExtra("queue", listJson)
+                        .putExtra("index", index)
+                        .putExtra("q", minOf(quality(), 720))
                 )
             }
         }

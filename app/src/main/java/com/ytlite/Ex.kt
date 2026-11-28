@@ -4,6 +4,7 @@ import okhttp3.OkHttpClient
 import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
+import org.schabi.newpipe.extractor.InfoItem
 import org.schabi.newpipe.extractor.NewPipe
 import org.schabi.newpipe.extractor.ServiceList
 import org.schabi.newpipe.extractor.downloader.Downloader
@@ -13,6 +14,7 @@ import org.schabi.newpipe.extractor.exceptions.ReCaptchaException
 import org.schabi.newpipe.extractor.localization.Localization
 import org.schabi.newpipe.extractor.search.SearchInfo
 import org.schabi.newpipe.extractor.services.youtube.linkHandler.YoutubeSearchQueryHandlerFactory
+import org.schabi.newpipe.extractor.stream.StreamInfo
 import org.schabi.newpipe.extractor.stream.StreamInfoItem
 import java.util.concurrent.TimeUnit
 
@@ -54,25 +56,74 @@ object Ex {
         }
     }
 
+    // ---- small cache so reopening / prefetched videos start instantly ----
+    private class Cached(val t: Long, val si: StreamInfo)
+    private val cache = object : LinkedHashMap<String, Cached>(8, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Cached>?) = size > 10
+    }
+
+    fun streamInfo(url: String): StreamInfo {
+        synchronized(cache) {
+            val c = cache[url]
+            if (c != null && System.currentTimeMillis() - c.t < 20 * 60_000) return c.si
+        }
+        init()
+        val si = StreamInfo.getInfo(ServiceList.YouTube, url)
+        synchronized(cache) { cache[url] = Cached(System.currentTimeMillis(), si) }
+        return si
+    }
+
+    private fun thumb(s: StreamInfoItem): String {
+        val t = s.thumbnails
+        return (t.filter { it.width in 100..450 }.maxByOrNull { it.width } ?: t.firstOrNull())?.url ?: ""
+    }
+
+    private fun itemJson(s: StreamInfoItem) = JSONObject()
+        .put("url", s.url)
+        .put("title", s.name)
+        .put("by", s.uploaderName ?: "")
+        .put("dur", s.duration)
+        .put("views", s.viewCount)
+        .put("thumb", thumb(s))
+
     fun search(q: String): String {
         init()
         val yt = ServiceList.YouTube
         val qh = yt.searchQHFactory.fromQuery(q, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), "")
         val info = SearchInfo.getInfo(yt, qh)
         val arr = JSONArray()
-        for (i in info.relatedItems) {
-            if (i is StreamInfoItem) {
-                arr.put(
-                    JSONObject()
-                        .put("url", i.url)
-                        .put("title", i.name)
-                        .put("by", i.uploaderName ?: "")
-                        .put("dur", i.duration)
-                        .put("views", i.viewCount)
-                        .put("thumb", i.thumbnails.firstOrNull()?.url ?: "")
-                )
-            }
+        for (i in info.relatedItems) if (i is StreamInfoItem) arr.put(itemJson(i))
+        return arr.toString()
+    }
+
+    fun shorts(q: String): String {
+        init()
+        val yt = ServiceList.YouTube
+        val query = if (q.isBlank()) "#shorts" else "$q #shorts"
+        val qh = yt.searchQHFactory.fromQuery(query, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), "")
+        val arr = JSONArray()
+        val seen = HashSet<String>()
+        fun add(items: List<InfoItem>) {
+            for (i in items) if (i is StreamInfoItem && i.isShortFormContent && seen.add(i.url)) arr.put(itemJson(i))
         }
+        val info = SearchInfo.getInfo(yt, qh)
+        add(info.relatedItems)
+        var page = info.nextPage
+        var n = 0
+        while (page != null && n < 4 && arr.length() < 30) {
+            val p = SearchInfo.getMoreItems(yt, qh, page)
+            add(p.items)
+            page = p.nextPage
+            n++
+        }
+        return arr.toString()
+    }
+
+    fun suggest(q: String): String {
+        init()
+        val list = ServiceList.YouTube.suggestionExtractor.suggestionList(q)
+        val arr = JSONArray()
+        list.take(8).forEach { arr.put(it) }
         return arr.toString()
     }
 }
