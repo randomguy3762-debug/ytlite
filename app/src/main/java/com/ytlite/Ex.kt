@@ -73,6 +73,8 @@ object Ex {
         return si
     }
 
+    fun invalidate(url: String) { synchronized(cache) { cache.remove(url) } }
+
     private fun thumb(s: StreamInfoItem): String {
         val t = s.thumbnails
         return (t.filter { it.width in 100..450 }.maxByOrNull { it.width } ?: t.firstOrNull())?.url ?: ""
@@ -99,22 +101,32 @@ object Ex {
     fun shorts(q: String): String {
         init()
         val yt = ServiceList.YouTube
-        val query = if (q.isBlank()) "#shorts" else "$q #shorts"
-        val qh = yt.searchQHFactory.fromQuery(query, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), "")
+        val base = if (q.isBlank()) listOf("viral shorts", "funny shorts", "#shorts", "trending shorts").random() else "$q shorts"
+        val qh = yt.searchQHFactory.fromQuery(base, listOf(YoutubeSearchQueryHandlerFactory.VIDEOS), "")
         val arr = JSONArray()
         val seen = HashSet<String>()
+        val all = ArrayList<StreamInfoItem>()
         fun add(items: List<InfoItem>) {
-            for (i in items) if (i is StreamInfoItem && i.isShortFormContent && seen.add(i.url)) arr.put(itemJson(i))
+            for (i in items) {
+                if (i !is StreamInfoItem) continue
+                all.add(i)
+                // flagged as short, or short enough to behave like one
+                if ((i.isShortFormContent || i.duration in 1..90) && seen.add(i.url)) arr.put(itemJson(i))
+            }
         }
         val info = SearchInfo.getInfo(yt, qh)
         add(info.relatedItems)
         var page = info.nextPage
         var n = 0
-        while (page != null && n < 4 && arr.length() < 30) {
+        while (page != null && n < 6 && arr.length() < 30) {
             val p = SearchInfo.getMoreItems(yt, qh, page)
             add(p.items)
             page = p.nextPage
             n++
+        }
+        if (arr.length() == 0) {
+            // relax: anything up to 4 minutes
+            for (i in all) if (i.duration in 1..240 && seen.add(i.url)) arr.put(itemJson(i))
         }
         return arr.toString()
     }
