@@ -20,16 +20,26 @@ jobs:
         with:
           gradle-version: "8.9"
       - run: gradle -p desktop jar --no-daemon
+      - name: Build exe launcher
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq gcc-mingw-w64-i686
+          i686-w64-mingw32-gcc -mwindows -Os -s -o desktop/YTLite.exe desktop/launcher.c
       - name: Package with 32-bit Java 11 runtime
         run: |
           mkdir -p dist tmp
           curl -fL -o jre.zip "https://api.adoptium.net/v3/binary/latest/11/ga/windows/x32/jre/hotspot/normal/eclipse"
           unzip -q jre.zip -d tmp
           mv tmp/* dist/jre
-          cp desktop/build/libs/ytlite.jar desktop/YTLite.bat desktop/README.txt dist/
+          cp desktop/build/libs/ytlite.jar desktop/YTLite.exe desktop/README.txt dist/
           (cd dist && zip -qr ../ytlite-win32.zip .)
-      - uses: softprops/action-gh-release@v2
+      - name: Upload to release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view latest >/dev/null 2>&1 || gh release create latest --title "Latest build" --notes "auto build"
+          gh release upload latest ytlite-win32.zip --clobber
+      - uses: actions/upload-artifact@v4
         with:
-          tag_name: latest
-          name: Latest build
-          files: ytlite-win32.zip
+          name: ytlite-win32
+          path: ytlite-win32.zip
