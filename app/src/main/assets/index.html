@@ -25,11 +25,11 @@ window.cb=function(id,j){var f=cbs[id];delete cbs[id];if(f)f(JSON.parse(j))};
 function call(fn,a){return new Promise(function(r){var id=Math.random().toString(36).slice(2);cbs[id]=r;Android[fn](id,a)})}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
 function dur(s){if(!s||s<0)return"";var h=Math.floor(s/3600),m=Math.floor(s%3600/60),x=s%60;return(h?h+":"+("0"+m).slice(-2):m)+":"+("0"+x).slice(-2)}
-function open(i){if(mode==="s")Android.playShorts(JSON.stringify(items),i);else Android.play(JSON.stringify(items[i]))}
+function openItem(i){if(mode==="s")Android.playShorts(JSON.stringify(items),i);else Android.play(JSON.stringify(items[i]))}
 function list(arr,m){
   items=arr;mode=m||"v";
   app.innerHTML=arr.length?arr.map(function(v,i){
-    return'<div class="c'+(mode==="s"?" sh":"")+'" onclick="open('+i+')">'+
+    return'<div class="c'+(mode==="s"?" sh":"")+'" onclick="openItem('+i+')">'+
       (textOnly||!v.thumb?"":'<img loading="lazy" src="'+esc(v.thumb)+'">')+
       '<div><b>'+esc(v.title)+'</b><small>'+esc(v.by)+' '+dur(v.dur)+'</small></div></div>'
   }).join(""):"<p class='s'>Nothing here.</p>";
