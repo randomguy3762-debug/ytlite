@@ -2,6 +2,8 @@ name: build-apk
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'desktop/**'
   workflow_dispatch:
 permissions:
   contents: write

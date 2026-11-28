@@ -1,0 +1,35 @@
+name: build-windows
+on:
+  push:
+    paths:
+      - 'desktop/**'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  win:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - run: gradle -p desktop jar --no-daemon
+      - name: Package with 32-bit Java 11 runtime
+        run: |
+          mkdir -p dist tmp
+          curl -fL -o jre.zip "https://api.adoptium.net/v3/binary/latest/11/ga/windows/x32/jre/hotspot/normal/eclipse"
+          unzip -q jre.zip -d tmp
+          mv tmp/* dist/jre
+          cp desktop/build/libs/ytlite.jar desktop/YTLite.bat desktop/README.txt dist/
+          (cd dist && zip -qr ../ytlite-win32.zip .)
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: Latest build
+          files: ytlite-win32.zip
